@@ -537,6 +537,7 @@ func (l *lowerer) lower(node astNode, ctx lowerContext) ir.Node {
 		}
 		out := l.arena.NewMultiline(n.span, rows...)
 		out.Centered = n.centered
+		out.PairGap = n.pairGap
 		l.applyBase(&out.Base, &n.astBase, ctx, ir.ClassNormal)
 		return out
 	case *astErrorNode:

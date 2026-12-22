@@ -147,6 +147,77 @@ func TestAlignedRelationSpacingMatchesTypst(t *testing.T) {
 	}
 }
 
+func TestMultiPairAlignatMatchesTypst(t *testing.T) {
+	root, _ := crosscheckPaths(t)
+	harness := testHarness(t, root)
+	texRoot := requireValidRoot(t, untie.ParseTeX(
+		`\begin{alignat*}{2}x&=1&y&=2\\x+z&=3&y'&=4\end{alignat*}`,
+		ir.Display,
+		untie.ParseOptions{},
+	))
+	typstRoot := requireValidRoot(t, untie.ParseTypst(
+		`x &= 1 & y &= 2 \ x + z &= 3 & y' &= 4`,
+		ir.Display,
+		untie.ParseOptions{},
+	))
+
+	texBox, err := harness.layout(t.Context(), texRoot.Root, ir.Display, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	typstBox, err := harness.layout(t.Context(), typstRoot.Root, ir.Display, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if difference := CompareOutputs(texBox, typstBox); difference != "" {
+		t.Fatalf("multi-pair alignat* layout mismatch: %s", difference)
+	}
+}
+
+func TestSemanticNormalizationIgnoresUnobservableMultilinePairGap(t *testing.T) {
+	t.Parallel()
+
+	span := source.NewRange(0, 1)
+	singlePair := func(gap ir.Length) *ir.Multiline {
+		m := ir.NewMultiline(span, []ir.Node{
+			ir.NewGlyph(span, "x"), ir.NewAlignMarker(span), ir.NewGlyph(span, "1"),
+		})
+		m.PairGap = gap
+		return m
+	}
+	withGap, err := normalizeFormula(&ir.Formula{Root: singlePair(ir.RawLength(ir.LengthEm, 1_000_000))}, ir.Display)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withoutGap, err := normalizeFormula(&ir.Formula{Root: singlePair(ir.Length{})}, ir.Display)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if difference := CompareSemantic(withGap, withoutGap); difference != nil {
+		t.Fatalf("single-pair gap changed semantics: %v", difference)
+	}
+
+	twoPairs := func(gap ir.Length) *ir.Multiline {
+		m := ir.NewMultiline(span, []ir.Node{
+			ir.NewGlyph(span, "x"), ir.NewAlignMarker(span), ir.NewGlyph(span, "1"),
+			ir.NewAlignMarker(span), ir.NewGlyph(span, "y"), ir.NewAlignMarker(span), ir.NewGlyph(span, "2"),
+		})
+		m.PairGap = gap
+		return m
+	}
+	left, err := normalizeFormula(&ir.Formula{Root: twoPairs(ir.Length{})}, ir.Display)
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := normalizeFormula(&ir.Formula{Root: twoPairs(ir.RawLength(ir.LengthEm, 1_000_000))}, ir.Display)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if CompareSemantic(left, right) == nil {
+		t.Fatal("multi-pair gap difference was normalized away")
+	}
+}
+
 func TestSemanticNormalizationRejectsMaterialDifference(t *testing.T) {
 	superscript := requireValidRoot(t, untie.ParseTeX(`x^2`, ir.Inline, untie.ParseOptions{}))
 	subscript := requireValidRoot(t, untie.ParseTeX(`x_2`, ir.Inline, untie.ParseOptions{}))

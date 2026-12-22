@@ -453,6 +453,7 @@ func (w *writer) node(n ir.Node, depth int) error {
 	case *ir.Multiline:
 		attrs = append(attrs,
 			dataAttr(attrCentered, boolString(n.Centered)),
+			dataAttr(attrPairGap, mustFormatLength(n.PairGap)),
 		)
 		return w.multiline(n, attrs, depth)
 	case *ir.Style:

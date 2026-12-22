@@ -291,6 +291,7 @@ type astMultilineNode struct {
 	astBase
 	rows     [][]astNode
 	centered bool
+	pairGap  ir.Length
 }
 
 type astErrorNode struct {

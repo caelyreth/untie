@@ -87,3 +87,27 @@ func TestValidateSourceWithStatsRejectsSourceWithNoEnvelope(t *testing.T) {
 		t.Fatalf("ValidateSourceWithStats() = %+v, %v; want zero stats and error", stats, err)
 	}
 }
+
+func TestValidateMultilinePairGapAndStats(t *testing.T) {
+	t.Parallel()
+
+	span := source.NewRange(0, 1)
+	valid := NewMultiline(span, []Node{NewGlyph(span, "x")})
+	valid.PairGap = RawLength(LengthEm, 1_500_000)
+	stats, err := ValidateWithStats(&Formula{Root: valid}, source.DefaultLimits())
+	if err != nil {
+		t.Fatalf("ValidateWithStats() error = %v", err)
+	}
+	if stats.MaxDimensionValue != 1_500_000 {
+		t.Fatalf("MaxDimensionValue = %d, want 1500000", stats.MaxDimensionValue)
+	}
+	if stats.WithinLimits(source.Limits{MaxDimension: 1}) {
+		t.Fatal("WithinLimits() accepted PairGap exceeding MaxDimension")
+	}
+
+	negative := NewMultiline(span, []Node{NewGlyph(span, "x")})
+	negative.PairGap = RawLength(LengthEm, -100_000)
+	if err := Validate(&Formula{Root: negative}, source.DefaultLimits()); err == nil {
+		t.Fatal("Validate() accepted negative Multiline.PairGap")
+	}
+}

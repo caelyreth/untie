@@ -117,6 +117,7 @@ func TestMarshalCoversEveryIRNodeKind(t *testing.T) {
 		glyph("y", ir.ClassAlphabetic),
 	})
 	multiline.Centered = true
+	multiline.PairGap = ir.RawLength(ir.LengthEm, 1_000_000)
 
 	style := ir.NewStyle(span, glyph("x", ir.ClassAlphabetic))
 	style.SetSize = true

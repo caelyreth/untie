@@ -64,14 +64,24 @@ func (s *layoutState) layoutMultiline(node *ir.Multiline, env environment, depth
 			columnWidths[columnIndex] = max(columnWidths[columnIndex], cell.width)
 		}
 	}
+	metrics := s.fontMetrics(env.Style, env.Variant)
+	pairGap, err := s.length(node.PairGap, env.Style, metrics)
+	if err != nil {
+		return nil, err
+	}
 	totalWidth := geometry.Em(0)
 	for _, width := range rowWidth {
 		totalWidth = max(totalWidth, width)
 	}
 	if maxColumns > 1 {
 		totalWidth = 0
-		for _, width := range columnWidths {
-			var err error
+		for columnIndex, width := range columnWidths {
+			if columnIndex > 0 && columnIndex%2 == 0 && pairGap > 0 {
+				totalWidth, err = add(totalWidth, pairGap)
+				if err != nil {
+					return nil, err
+				}
+			}
 			totalWidth, err = add(totalWidth, width)
 			if err != nil {
 				return nil, err
@@ -148,7 +158,7 @@ func (s *layoutState) layoutMultiline(node *ir.Multiline, env environment, depth
 		run := alignedRun{
 			parts: row,
 		}
-		if err := s.addAlignedRun(fragment, 0, rowBaseline, run, columnWidths, true); err != nil {
+		if err := s.addAlignedRun(fragment, 0, rowBaseline, run, columnWidths, pairGap, true); err != nil {
 			return nil, err
 		}
 	}

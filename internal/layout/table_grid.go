@@ -103,7 +103,7 @@ func (s *layoutState) layoutTableGrid(
 			run := alignedRun{
 				parts: cell.parts,
 			}
-			if err := s.addAlignedRun(fragment, columnLeft, rowBaselines[rowIndex], run, columnWidths[columnIndex], true); err != nil {
+			if err := s.addAlignedRun(fragment, columnLeft, rowBaselines[rowIndex], run, columnWidths[columnIndex], 0, true); err != nil {
 				return nil, err
 			}
 		}

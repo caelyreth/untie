@@ -561,6 +561,8 @@ func checkConfiguredNodeLimits(node ir.Node, limits source.Limits) error {
 				return err
 			}
 		}
+	case *ir.Multiline:
+		return checkLength(value.PairGap)
 	case *ir.Box:
 		for _, length := range value.Padding {
 			if err := checkLength(length); err != nil {

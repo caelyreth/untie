@@ -221,7 +221,7 @@ func (s *canonicalState) node(n Node, depth int) (any, error) {
 			}
 			rows[i] = items
 		}
-		return map[string]any{"base": base, "rows": rows, "centered": n.Centered}, nil
+		return map[string]any{"base": base, "rows": rows, "centered": n.Centered, "pair-gap": snapshotLength(n.PairGap)}, nil
 	case *Style:
 		body, err := s.node(n.Body, depth+1)
 		if err != nil {

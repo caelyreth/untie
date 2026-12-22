@@ -1020,6 +1020,12 @@ func (l *lowerer) lowerMultiline(e *xmlElement, view *attrView) (ir.Node, error)
 	if err != nil {
 		return nil, err
 	}
+	if pairGap, ok := view.take(attrPairGap); ok {
+		node.PairGap, err = nonNegativeLength(pairGap, "multiline pair gap")
+		if err != nil {
+			return nil, err
+		}
+	}
 	for _, child := range e.children {
 		if child.name.Local != "mtr" || child.name.Space != Namespace {
 			return nil, atElement(fmt.Errorf("%w: multiline child %q", ErrUnsupported, child.name.Local), child)

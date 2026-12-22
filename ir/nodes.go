@@ -293,11 +293,13 @@ func NewTable(span source.Range, rows ...TableRow) *Table {
 }
 
 // Multiline is a set of rows used for aligned/gathered math without a table's
-// column grid.
+// column grid. PairGap is the horizontal separation inserted between adjacent
+// alignment column pairs; zero leaves pairs adjacent.
 type Multiline struct {
 	Base
 	Rows     [][]Node
 	Centered bool
+	PairGap  Length
 }
 
 // NewMultiline constructs an empty multiline node.

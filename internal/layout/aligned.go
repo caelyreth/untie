@@ -89,7 +89,7 @@ func (s *layoutState) layoutAlignmentNodes(nodes []ir.Node, env environment, dep
 			return nil, err
 		}
 		partEnv := env
-		if i > 0 && parts[i-1].fragment.hasAtomClass {
+		if i%2 == 1 && parts[i-1].fragment.hasAtomClass {
 			partEnv.LeadingClass = parts[i-1].fragment.lastAtomClass
 			partEnv.HasLeadingClass = true
 			partEnv.AlignmentInfix = true
@@ -98,7 +98,7 @@ func (s *layoutState) layoutAlignmentNodes(nodes []ir.Node, env environment, dep
 		if err != nil {
 			return nil, err
 		}
-		if i > 0 && fragment.alignedLeadingSpace > 0 {
+		if i%2 == 1 && fragment.alignedLeadingSpace > 0 {
 			previous := parts[i-1].fragment
 			space := s.emptyFragment(env.Style.Size, s.scale(env.Style))
 			space.Width = fragment.alignedLeadingSpace
@@ -125,7 +125,7 @@ type alignedRun struct {
 	parts []measuredPart
 }
 
-func (s *layoutState) addAlignedRun(fragment *Fragment, x, baseline geometry.Em, run alignedRun, widths []geometry.Em, alternatorRight bool) error {
+func (s *layoutState) addAlignedRun(fragment *Fragment, x, baseline geometry.Em, run alignedRun, widths []geometry.Em, pairGap geometry.Em, alternatorRight bool) error {
 	if len(run.parts) == 0 {
 		return nil
 	}
@@ -138,7 +138,15 @@ func (s *layoutState) addAlignedRun(fragment *Fragment, x, baseline geometry.Em,
 		if i >= len(widths) {
 			break
 		}
-		point, err := add(point, widths[i])
+		var err error
+		if i > 0 && i%2 == 0 && pairGap > 0 {
+			point, err = add(point, pairGap)
+			if err != nil {
+				return err
+			}
+			previousPoint = point
+		}
+		point, err = add(point, widths[i])
 		if err != nil {
 			return err
 		}

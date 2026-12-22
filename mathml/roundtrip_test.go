@@ -354,6 +354,7 @@ func (g *treeGenerator) node(depth int) ir.Node {
 	case 7:
 		multiline := ir.NewMultiline(source.Detached(), []ir.Node{g.node(depth + 1)}, []ir.Node{g.node(depth + 1)})
 		multiline.Centered = g.random.Intn(2) == 0
+		multiline.PairGap = ir.RawLength(ir.LengthEm, int64(g.random.Intn(1_000_001)))
 		g.base(multiline)
 		return multiline
 	case 8:

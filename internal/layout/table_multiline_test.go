@@ -217,6 +217,107 @@ func TestMultilineAlignmentAndCentering(t *testing.T) {
 		}
 	})
 
+	t.Run("aligned multiple pairs without pair gap", func(t *testing.T) {
+		multiline := ir.NewMultiline(source.NewRange(0, 20),
+			[]ir.Node{
+				glyph("a", ir.ClassNormal), alignMarker(), glyph("=", ir.ClassNormal), glyph("1", ir.ClassNormal),
+				alignMarker(), glyph("c", ir.ClassNormal), alignMarker(), glyph("=", ir.ClassNormal), glyph("2", ir.ClassNormal),
+			},
+			[]ir.Node{
+				glyph("bb", ir.ClassNormal), alignMarker(), glyph("=", ir.ClassNormal), glyph("3", ir.ClassNormal),
+				alignMarker(), glyph("dd", ir.ClassNormal), alignMarker(), glyph("=", ir.ClassNormal), glyph("4", ir.ClassNormal),
+			},
+		)
+		box, err := renderer.Layout(multiline, ir.Display, style)
+		if err != nil {
+			t.Fatal(err)
+		}
+		refs := glyphItems(box)
+		if len(refs) != 12 {
+			t.Fatalf("refs = %d, want 12", len(refs))
+		}
+		// Column widths: [9.6, 16, 9.6, 16] => cumulative points [9.6, 25.6, 35.2, 51.2].
+		// Row 0: a@1.6, =@9.6, 1@17.6, c@27.2, =@35.2, 2@43.2
+		// Row 1: bb@0,  =@9.6, 3@17.6, dd@25.6, =@35.2, 4@43.2
+		wantX := []float32{
+			1.6, 9.6, 17.6, 27.2, 35.2, 43.2,
+			0, 9.6, 17.6, 25.6, 35.2, 43.2,
+		}
+		for i := range refs {
+			if !closeHost(refs[i].At.X, wantX[i]) {
+				t.Fatalf("multi-pair glyph %d x = %v, want %v", i, refs[i].At.X, wantX[i])
+			}
+		}
+		if !closeHost(box.Width, 51.2) {
+			t.Fatalf("multi-pair width = %v, want 51.2", box.Width)
+		}
+	})
+
+	t.Run("aligned multiple pairs with pair gap", func(t *testing.T) {
+		multiline := ir.NewMultiline(source.NewRange(0, 20),
+			[]ir.Node{
+				glyph("a", ir.ClassNormal), alignMarker(), glyph("=", ir.ClassNormal), glyph("1", ir.ClassNormal),
+				alignMarker(), glyph("c", ir.ClassNormal), alignMarker(), glyph("=", ir.ClassNormal), glyph("2", ir.ClassNormal),
+			},
+			[]ir.Node{
+				glyph("bb", ir.ClassNormal), alignMarker(), glyph("=", ir.ClassNormal), glyph("3", ir.ClassNormal),
+				alignMarker(), glyph("dd", ir.ClassNormal), alignMarker(), glyph("=", ir.ClassNormal), glyph("4", ir.ClassNormal),
+			},
+		)
+		multiline.PairGap = irEm(1)
+		box, err := renderer.Layout(multiline, ir.Display, style)
+		if err != nil {
+			t.Fatal(err)
+		}
+		refs := glyphItems(box)
+		if len(refs) != 12 {
+			t.Fatalf("refs = %d, want 12", len(refs))
+		}
+		// 1em at size 16 is 16 DIP inserted between col 1 and col 2.
+		wantX := []float32{
+			1.6, 9.6, 17.6, 43.2, 51.2, 59.2,
+			0, 9.6, 17.6, 41.6, 51.2, 59.2,
+		}
+		for i := range refs {
+			if !closeHost(refs[i].At.X, wantX[i]) {
+				t.Fatalf("gapped multi-pair glyph %d x = %v, want %v", i, refs[i].At.X, wantX[i])
+			}
+		}
+		if !closeHost(box.Width, 67.2) {
+			t.Fatalf("gapped multi-pair width = %v, want 67.2", box.Width)
+		}
+	})
+
+	t.Run("table cell with multiple alignment pairs", func(t *testing.T) {
+		cell := func(a, b, c, d string) ir.Node {
+			return ir.NewRow(source.NewRange(0, 7),
+				glyph(a, ir.ClassNormal), alignMarker(), glyph(b, ir.ClassNormal),
+				alignMarker(), glyph(c, ir.ClassNormal), alignMarker(), glyph(d, ir.ClassNormal),
+			)
+		}
+		table := ir.NewTable(source.NewRange(0, 14),
+			ir.TableRow{Cells: []ir.Node{cell("a", "1", "c", "2")}},
+			ir.TableRow{Cells: []ir.Node{cell("bb", "3", "dd", "4")}},
+		)
+		box, err := renderer.Layout(table, ir.Display, style)
+		if err != nil {
+			t.Fatal(err)
+		}
+		refs := glyphItems(box)
+		if len(refs) != 8 {
+			t.Fatalf("refs = %d, want 8", len(refs))
+		}
+		wantX := []float32{1.6, 9.6, 19.2, 27.2, 0, 9.6, 17.6, 27.2}
+		for i := range refs {
+			if !closeHost(refs[i].At.X, wantX[i]) {
+				t.Fatalf("table multi-pair glyph %d x = %v, want %v", i, refs[i].At.X, wantX[i])
+			}
+		}
+		if !closeHost(box.Width, 35.2) {
+			t.Fatalf("table multi-pair width = %v, want 35.2", box.Width)
+		}
+	})
+
 	t.Run("gathered centers each row on first baseline", func(t *testing.T) {
 		multiline := ir.NewMultiline(source.NewRange(0, 5),
 			[]ir.Node{glyph("a", ir.ClassNormal)},
@@ -314,6 +415,35 @@ func TestAlignedColumnsMoveBoundarySpacingWithoutChangingAtomClass(t *testing.T)
 		if !closeHost(leftGap, medium) || !closeHost(rightGap, medium) {
 			t.Fatalf("binary gaps = %v/%v, want %v/%v; refs=%+v",
 				leftGap, rightGap, medium, medium, refs)
+		}
+	})
+
+	t.Run("unary operator starting second pair stays unary", func(t *testing.T) {
+		multiline := ir.NewMultiline(source.NewRange(0, 16),
+			[]ir.Node{
+				multilineCell(glyph("x", ir.ClassNormal)),
+				alignMarker(),
+				multilineCell(glyph("=", ir.ClassRelation), glyph("1", ir.ClassNormal)),
+				alignMarker(),
+				multilineCell(glyph("-", ir.ClassVarying), glyph("y", ir.ClassNormal)),
+				alignMarker(),
+				multilineCell(glyph("=", ir.ClassRelation), glyph("2", ir.ClassNormal)),
+			},
+		)
+		box, err := renderer.Layout(multiline, ir.Display, style)
+		if err != nil {
+			t.Fatal(err)
+		}
+		refs := glyphItems(box)
+		if len(refs) != 7 {
+			t.Fatalf("refs = %d, want 7", len(refs))
+		}
+		// refs: 0=x, 1==, 2=1, 3=-, 4=y, 5==, 6=2
+		// No binary medium space between 1 and -, nor between - and y.
+		betweenPairs := refs[3].At.X - (refs[2].At.X + refs[2].Bound.Width)
+		minusToY := refs[4].At.X - (refs[3].At.X + refs[3].Bound.Width)
+		if !closeHost(betweenPairs, 0) || !closeHost(minusToY, 0) {
+			t.Fatalf("cross-pair unary gaps = %v/%v, want 0/0; refs=%+v", betweenPairs, minusToY, refs)
 		}
 	})
 }

@@ -585,6 +585,9 @@ func validateNode(n Node, s *validationState) error {
 		if len(n.Rows) == 0 {
 			return fmt.Errorf("%w: %s: empty multiline", ErrInvalidIR, &s.path)
 		}
+		if err := s.validateNonNegativeField(n.PairGap, ".pair-gap"); err != nil {
+			return err
+		}
 	case *Style:
 		if n.Body == nil {
 			return fmt.Errorf("%w: %s: missing style body", ErrInvalidIR, &s.path)

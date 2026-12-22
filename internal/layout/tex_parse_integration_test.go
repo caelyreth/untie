@@ -69,3 +69,68 @@ func TestPublicTeXParseIRLayout(t *testing.T) {
 		})
 	}
 }
+
+func TestTeXMultiPairAlignedEnvironmentsLayoutSideBySide(t *testing.T) {
+	t.Parallel()
+
+	renderer, _, _ := newTestRenderer(t)
+	style := testStyle(16)
+	style.GlyphRefs = true
+
+	layoutTeX := func(src string) (float32, []float32) {
+		t.Helper()
+		parsed := tex.Parse(src, ir.Display, tex.Options{})
+		if len(parsed.Diagnostics) != 0 {
+			t.Fatalf("%s diagnostics = %v", src, parsed.Diagnostics)
+		}
+		box, err := renderer.Layout(parsed.Root, ir.Display, style)
+		if err != nil {
+			t.Fatalf("%s layout error = %v", src, err)
+		}
+		if err := box.Validate(); err != nil {
+			t.Fatalf("%s invalid box: %v", src, err)
+		}
+		refs := glyphItems(box)
+		xs := make([]float32, len(refs))
+		for i, ref := range refs {
+			xs[i] = ref.At.X
+		}
+		return box.Width, xs
+	}
+
+	alignatWidth, alignatX := layoutTeX(`\begin{alignat*}{2}x&=1&y&=2\\x+z&=3&y'&=4\end{alignat*}`)
+	if len(alignatX) != 15 {
+		t.Fatalf("alignat* glyph count = %d, want 15", len(alignatX))
+	}
+	// Row 0: x, =, 1 | y, =, 2 (indices 0..5)
+	// Second pair must start strictly after first pair ends, with no overlap.
+	if alignatX[3] < alignatX[2]+8-0.01 {
+		t.Fatalf("alignat* second pair overlaps first pair: xs=%v", alignatX)
+	}
+	// Alignment points match across rows: row0 '=' (1) == row1 '=' (9), row0 '=' (4) == row1 '=' (13).
+	if !closeHost(alignatX[1], alignatX[9]) || !closeHost(alignatX[4], alignatX[13]) {
+		t.Fatalf("alignat* relation columns misaligned: xs=%v", alignatX)
+	}
+
+	alignWidth, alignX := layoutTeX(`\begin{align*}a&=b&c&=d\\e&=f&g&=h\end{align*}`)
+	if len(alignX) != 12 {
+		t.Fatalf("align* glyph count = %d, want 12", len(alignX))
+	}
+	// Row 0: a(0), =(1), b(2), c(3), =(4), d(5). PairGap = 1em = 16 DIP.
+	if gap := alignX[3] - (alignX[2] + 8); !closeHost(gap, 16) {
+		t.Fatalf("align* inter-pair gap = %v, want 16; xs=%v", gap, alignX)
+	}
+
+	alignedWidth, alignedX := layoutTeX(`\begin{aligned}a&=b&c&=d\\e&=f&g&=h\end{aligned}`)
+	if !closeHost(alignedWidth, alignWidth) || len(alignedX) != len(alignX) {
+		t.Fatalf("aligned width/count = %v/%d, want %v/%d", alignedWidth, len(alignedX), alignWidth, len(alignX))
+	}
+
+	alignatSameWidth, _ := layoutTeX(`\begin{alignat*}{2}a&=b&c&=d\\e&=f&g&=h\end{alignat*}`)
+	if !closeHost(alignWidth-alignatSameWidth, 16) {
+		t.Fatalf("align* width (%v) - alignat* width (%v) = %v, want 16 (1em pair gap)", alignWidth, alignatSameWidth, alignWidth-alignatSameWidth)
+	}
+	if alignatWidth <= alignatSameWidth {
+		t.Fatalf("wider alignat* width = %v, want > %v", alignatWidth, alignatSameWidth)
+	}
+}

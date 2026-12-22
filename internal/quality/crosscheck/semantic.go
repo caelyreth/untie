@@ -311,6 +311,11 @@ func normalizeNode(n ir.Node, inherited semanticMode) (any, error) {
 		baseValue["kind"] = "multiline"
 		baseValue["rows"] = rows
 		baseValue["centered"] = node.Centered
+		if multilineColumnCount(node) > 2 {
+			baseValue["pair-gap"] = normalizedLength(node.PairGap)
+		} else {
+			baseValue["pair-gap"] = nil
+		}
 		return baseValue, nil
 	case *ir.Style:
 		if node.SetSize {
@@ -691,6 +696,22 @@ func normalizedTableLines(lines []ir.TableLine) []any {
 		out[i] = []any{line.Position, line.Count, line.Dashed, normalizedLength(line.Thickness)}
 	}
 	return out
+}
+
+func multilineColumnCount(node *ir.Multiline) int {
+	maxColumns := 0
+	for _, row := range node.Rows {
+		columns := 1
+		for _, item := range row {
+			if _, ok := item.(*ir.AlignMarker); ok {
+				columns++
+			}
+		}
+		if columns > maxColumns {
+			maxColumns = columns
+		}
+	}
+	return maxColumns
 }
 
 func mathClassName(v ir.MathClass) string {

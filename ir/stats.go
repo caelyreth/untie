@@ -57,6 +57,8 @@ func (s *Stats) observe(node Node) {
 		if cells > s.MaxTableCells {
 			s.MaxTableCells = cells
 		}
+	case *Multiline:
+		s.observeLength(value.PairGap)
 	case *Box:
 		for _, length := range value.Padding {
 			s.observeLength(length)

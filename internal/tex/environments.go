@@ -37,6 +37,7 @@ var matrixEnvironments = map[string]struct {
 var (
 	defaultMatrixRowGap    = ir.RawLength(ir.LengthEm, 200_000)
 	defaultMatrixColumnGap = ir.RawLength(ir.LengthEm, 500_000)
+	defaultAlignedPairGap  = ir.RawLength(ir.LengthEm, 1_000_000)
 )
 
 func (p *parser) parseEnvironment(command token) astNode {
@@ -113,7 +114,7 @@ func (p *parser) parseEnvironment(command token) astNode {
 					Message:  name + " environment requires a column count",
 				})
 			}
-			if _, err := strconv.Atoi(strings.TrimSpace(countText)); err != nil {
+			if count, err := strconv.Atoi(strings.TrimSpace(countText)); err != nil || count <= 0 {
 				p.report(source.Diagnostic{
 					Range:    normalizeRange(nameSpan),
 					Severity: source.SeverityError,
@@ -501,10 +502,16 @@ func (p *parser) parseMultilineEnvironment(name string, command token, nameSpan 
 		finalize()
 	}
 
+	var pairGap ir.Length
+	switch name {
+	case "align", "align*", "aligned":
+		pairGap = defaultAlignedPairGap
+	}
 	return &astMultilineNode{
 		astBase:  newASTBaseAt(astMultiline, span, tokenOrigin(command)),
 		rows:     logicalRows,
 		centered: true,
+		pairGap:  pairGap,
 	}
 }
 

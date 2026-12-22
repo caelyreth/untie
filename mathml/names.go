@@ -55,6 +55,7 @@ const (
 	attrHSeparators    = "data-untie-horizontal-lines"
 	attrVSeparators    = "data-untie-vertical-lines"
 	attrCentered       = "data-untie-centered"
+	attrPairGap        = "data-untie-pair-gap"
 	attrSetSize        = "data-untie-set-size"
 	attrSetCramped     = "data-untie-set-cramped"
 	attrSetFontSize    = "data-untie-set-font-size"
