@@ -159,7 +159,7 @@ Markdown binding, and existing-box drawing.
 
 ### Release
 
-`v0.5.2` is the current library version.
+`v0.5.3` is the current library version.
 Untie remains pre-1.0 while its API stability tiers are validated through real
 integrations. Release notes are generated from Conventional Commits and
 published in [GitHub Releases](https://github.com/caelyreth/untie/releases);

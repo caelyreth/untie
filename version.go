@@ -1,7 +1,7 @@
 package untie
 
 const (
-	libraryVersion = "0.5.2"
+	libraryVersion = "0.5.3"
 	layoutRevision = "8"
 	version        = libraryVersion + "+layout." + layoutRevision
 )
