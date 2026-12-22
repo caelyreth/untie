@@ -518,35 +518,95 @@ func TestShapeTextAcceptsShortFeatureTags(t *testing.T) {
 	}
 }
 
-func TestShapeTextRequiresVariationSequenceCoverage(t *testing.T) {
+func TestShapeTextVariationSequenceFallback(t *testing.T) {
 	t.Parallel()
 
-	set := loadComplexTextFont(t)
-	faces := []FaceRef{MathFace}
-	for i := 0; ; i++ {
-		face, ok := FallbackFace(i)
-		if !ok {
-			break
-		}
-		if _, exists := set.Face(face); exists {
-			faces = append(faces, face)
-		}
+	stixData, err := os.ReadFile("../testdata/upstream/fonts/STIXTwoMath-Regular.otf")
+	if err != nil {
+		t.Fatalf("read STIX Two Math font: %v", err)
 	}
-	for _, face := range faces {
-		if _, ok := set.MapVariation(face, '\u2600', '\uFE0F'); ok {
-			t.Skip("test font set unexpectedly covers the sun variation sequence")
-		}
-	}
-	shaped, err := set.ShapeText(TextShapeRequest{
-		Context: context.Background(),
-		Text:    "\u2600\uFE0F",
-		Faces:   faces,
+	newcmData := readTestFont(t)
+
+	// Without any face mapping (U+1D49C, U+FE01), ShapeText falls back to the
+	// base rune and hides the zero-advance default-ignorable selector glyph.
+	stixOnly, err := LoadFontSet(FontSetConfig{
+		Math: FontFace{Bytes: stixData, ID: "stix"},
 	})
 	if err != nil {
-		t.Fatalf("ShapeText: %v", err)
+		t.Fatalf("LoadFontSet(stix): %v", err)
+	}
+	if _, ok := stixOnly.MapVariation(MathFace, '\U0001D49C', '\uFE01'); ok {
+		t.Fatal("STIX Two Math unexpectedly maps U+1D49C+FE01")
+	}
+	baseGlyph, ok := stixOnly.MapRune(MathFace, '\U0001D49C')
+	if !ok {
+		t.Fatal("STIX Two Math is missing base U+1D49C")
+	}
+	shaped, err := stixOnly.ShapeText(TextShapeRequest{
+		Context: context.Background(),
+		Text:    "\U0001D49C\uFE01",
+		Faces:   []FaceRef{MathFace},
+	})
+	if err != nil {
+		t.Fatalf("ShapeText(stix fallback): %v", err)
+	}
+	assertInvisibleGlyphsHaveNoMetrics(t, shaped)
+	if len(shaped.Clusters) != 1 || shaped.Clusters[0].Missing || shaped.Clusters[0].Face != MathFace {
+		t.Fatalf("fallback clusters = %#v, want one non-missing math cluster", shaped.Clusters)
+	}
+	var visible []ShapedGlyph
+	for _, g := range shaped.Glyphs {
+		if !g.Invisible {
+			visible = append(visible, g)
+		}
+	}
+	if len(visible) != 1 || visible[0].Glyph != baseGlyph {
+		t.Fatalf("fallback visible glyphs = %#v, want [%#v]", visible, baseGlyph)
+	}
+
+	// When a fallback face maps the exact variation sequence, it takes
+	// precedence over a base-only match on the primary face.
+	withFallback, err := LoadFontSet(FontSetConfig{
+		Math:      FontFace{Bytes: stixData, ID: "stix"},
+		Fallbacks: []FontFace{{Bytes: newcmData, ID: "newcm"}},
+	})
+	if err != nil {
+		t.Fatalf("LoadFontSet(stix+newcm): %v", err)
+	}
+	fallbackRef, ok := FallbackFace(0)
+	if !ok {
+		t.Fatal("FallbackFace(0) failed")
+	}
+	variantGlyph, ok := withFallback.MapVariation(fallbackRef, '\U0001D49C', '\uFE01')
+	if !ok {
+		t.Fatal("NewCM Math is missing U+1D49C+FE01")
+	}
+	shaped, err = withFallback.ShapeText(TextShapeRequest{
+		Context: context.Background(),
+		Text:    "\U0001D49C\uFE01",
+		Faces:   []FaceRef{MathFace, fallbackRef},
+	})
+	if err != nil {
+		t.Fatalf("ShapeText(stix+newcm): %v", err)
+	}
+	if len(shaped.Clusters) != 1 || shaped.Clusters[0].Missing || shaped.Clusters[0].Face != fallbackRef {
+		t.Fatalf("preferred variation clusters = %#v, want fallback face %d", shaped.Clusters, fallbackRef)
+	}
+	if len(shaped.Glyphs) != 1 || shaped.Glyphs[0].Glyph != variantGlyph {
+		t.Fatalf("preferred variation glyphs = %#v, want [%#v]", shaped.Glyphs, variantGlyph)
+	}
+
+	// When no face maps even the base rune, the cluster remains missing.
+	shaped, err = stixOnly.ShapeText(TextShapeRequest{
+		Context: context.Background(),
+		Text:    "\U0001F600\uFE0F",
+		Faces:   []FaceRef{MathFace},
+	})
+	if err != nil {
+		t.Fatalf("ShapeText(missing base): %v", err)
 	}
 	if len(shaped.Clusters) != 1 || !shaped.Clusters[0].Missing {
-		t.Fatalf("variation-selector clusters = %#v, want one missing cluster", shaped.Clusters)
+		t.Fatalf("missing base clusters = %#v, want one missing cluster", shaped.Clusters)
 	}
 }
 

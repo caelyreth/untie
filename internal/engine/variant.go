@@ -208,7 +208,7 @@ func isTextLike(text string) bool {
 }
 
 func isVariationSelector(r rune) bool {
-	return r >= 0xFE00 && r <= 0xFE0F
+	return r >= 0xFE00 && r <= 0xFE0F || r >= 0xE0100 && r <= 0xE01EF
 }
 
 func isVariantRune(r rune) bool {

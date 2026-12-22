@@ -131,6 +131,9 @@ func (a *adapter) mapTextAcrossFaces(faces []font.FaceRef, text string) (font.Gl
 			return mapped, face, true
 		}
 	}
+	if runes := []rune(text); len(runes) == 2 && isVariationSelector(runes[1]) {
+		return a.mapTextAcrossFaces(faces, string(runes[0]))
+	}
 	return font.Glyph{}, 0, false
 }
 

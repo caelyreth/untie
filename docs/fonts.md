@@ -178,10 +178,13 @@ monochrome outline font or let the missing cluster use visible recovery.
 
 ## Unicode and Variation Selectors
 
-The adapter tries a direct rune mapping, then a rune plus variation selector
-mapping when one is present. It also applies the font's supported math GSUB
-features before drawing. A fallback face must contain the needed variation
-sequence to satisfy a source that requests it.
+For a character followed by a variation selector, Untie first searches all
+configured faces in order for the exact variation sequence (`cmap` format 14).
+If no face maps the variation sequence, it falls back to mapping the base
+character across the same face order, treating the unmapped variation selector
+as default-ignorable. It then applies the font's supported math GSUB features
+before drawing. If no face maps even the base character, the item is reported
+as missing.
 
 ## What `LoadFontSet` Validates
 

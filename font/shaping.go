@@ -457,12 +457,15 @@ func (f *FontSet) ShapeText(req TextShapeRequest) (ShapedText, error) {
 					faceIndex[i] = selected
 				}
 			}
-			markMissingRunes(f, faces[selected], text, start, end, missingRune)
+			markMissingRunes(f, faces[selected], faces, text, start, end, missingRune)
+			spaceGlyph, hasSpace := faces[selected].face.NominalGlyph(' ')
 			if err := appendShapedOutput(
 				req.Context,
 				&result,
 				output,
 				faces[selected].ref,
+				spaceGlyph,
+				hasSpace,
 				part.Direction.Progression() == di.TowardTopLeft,
 				text,
 				byteOffsets,
@@ -514,6 +517,8 @@ func appendShapedOutput(
 	result *ShapedText,
 	output shaping.Output,
 	face FaceRef,
+	spaceGlyph tsfont.GID,
+	hasSpace bool,
 	rtl bool,
 	text []rune,
 	byteOffsets []int,
@@ -590,7 +595,8 @@ func appendShapedOutput(
 			Cluster: clusterIndex,
 		}
 		switch {
-		case !significant || glyph.GlyphID == tsfont.EmptyGlyph:
+		case !significant || glyph.GlyphID == tsfont.EmptyGlyph ||
+			isHiddenDefaultIgnorableGlyph(glyph, advance, xOffset, yOffset, spaceGlyph, hasSpace, text[start:end]):
 			shaped.Invisible = true
 		case uint32(glyph.GlyphID) > uint32(^uint16(0)):
 			return fmt.Errorf("%w: glyph id %d", ErrInvalidText, glyph.GlyphID)
@@ -674,7 +680,7 @@ func selectRunFace(set *FontSet, run []rune, script language.Script, faces []ind
 		script != language.Greek &&
 		script != language.Cyrillic
 	for i, candidate := range faces {
-		required, coverage := faceCoverage(set, candidate, run)
+		required, coverage := faceCoverage(set, candidate, faces, run)
 		if required == 0 {
 			return 0, true
 		}
@@ -697,7 +703,7 @@ func selectClusterFace(set *FontSet, cluster []rune, faces []indexedFace) (int, 
 	best := 0
 	bestCoverage := -1
 	for i, candidate := range faces {
-		required, coverage := faceCoverage(set, candidate, cluster)
+		required, coverage := faceCoverage(set, candidate, faces, cluster)
 		if required == 0 {
 			return 0, true
 		}
@@ -712,7 +718,7 @@ func selectClusterFace(set *FontSet, cluster []rune, faces []indexedFace) (int, 
 	return best, false
 }
 
-func faceCoverage(set *FontSet, candidate indexedFace, run []rune) (required, covered int) {
+func faceCoverage(set *FontSet, candidate indexedFace, faces []indexedFace, run []rune) (required, covered int) {
 	for i := 0; i < len(run); i++ {
 		r := run[i]
 		if isVariationSelectorRune(r) {
@@ -723,7 +729,7 @@ func faceCoverage(set *FontSet, candidate indexedFace, run []rune) (required, co
 		}
 		required++
 		if i+1 < len(run) && isVariationSelectorRune(run[i+1]) {
-			if _, ok := set.MapVariation(candidate.ref, r, run[i+1]); ok {
+			if coversVariationSequence(set, candidate, faces, r, run[i+1]) {
 				covered++
 			}
 			i++
@@ -739,6 +745,7 @@ func faceCoverage(set *FontSet, candidate indexedFace, run []rune) (required, co
 func markMissingRunes(
 	set *FontSet,
 	candidate indexedFace,
+	faces []indexedFace,
 	text []rune,
 	start, end int,
 	missing []bool,
@@ -749,7 +756,7 @@ func markMissingRunes(
 			continue
 		}
 		if i+1 < end && isVariationSelectorRune(text[i+1]) {
-			_, covered := set.MapVariation(candidate.ref, text[i], text[i+1])
+			covered := coversVariationSequence(set, candidate, faces, text[i], text[i+1])
 			missing[i] = !covered
 			i++
 			continue
@@ -757,6 +764,51 @@ func markMissingRunes(
 		_, covered := candidate.face.NominalGlyph(text[i])
 		missing[i] = !covered
 	}
+}
+
+func coversVariationSequence(set *FontSet, candidate indexedFace, faces []indexedFace, r, selector rune) bool {
+	if _, ok := set.MapVariation(candidate.ref, r, selector); ok {
+		return true
+	}
+	if anyFaceMapsVariation(set, faces, r, selector) {
+		return false
+	}
+	_, ok := candidate.face.NominalGlyph(r)
+	return ok
+}
+
+func anyFaceMapsVariation(set *FontSet, faces []indexedFace, r, selector rune) bool {
+	for _, candidate := range faces {
+		if _, ok := set.MapVariation(candidate.ref, r, selector); ok {
+			return true
+		}
+	}
+	return false
+}
+
+func isHiddenDefaultIgnorableGlyph(
+	glyph shaping.Glyph,
+	advance, xOffset, yOffset int32,
+	spaceGlyph tsfont.GID,
+	hasSpace bool,
+	clusterRunes []rune,
+) bool {
+	if !hasSpace || glyph.GlyphID != spaceGlyph {
+		return false
+	}
+	if advance != 0 || xOffset != 0 || yOffset != 0 {
+		return false
+	}
+	hasIgnorable := false
+	for _, r := range clusterRunes {
+		if r == ' ' {
+			return false
+		}
+		if !significantTextRune(r) {
+			hasIgnorable = true
+		}
+	}
+	return hasIgnorable
 }
 
 func isVariationSelectorRune(r rune) bool {

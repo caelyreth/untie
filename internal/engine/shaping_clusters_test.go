@@ -357,6 +357,111 @@ func TestNamedOperatorsStayOnMathGSUBPath(t *testing.T) {
 	}
 }
 
+func TestVariationSelectorBaseFallbackAndPreference(t *testing.T) {
+	t.Parallel()
+
+	stixData, err := os.ReadFile("../../testdata/upstream/fonts/STIXTwoMath-Regular.otf")
+	if err != nil {
+		t.Fatalf("read STIX Two Math font: %v", err)
+	}
+	newcmData, err := os.ReadFile("../../testdata/upstream/fonts/NewCMMath-Book.otf")
+	if err != nil {
+		t.Fatalf("read NewCM Math font: %v", err)
+	}
+
+	stixSet, err := font.LoadFontSet(font.FontSetConfig{
+		Math: font.FontFace{Bytes: stixData, ID: "STIXTwoMath-Regular"},
+	})
+	if err != nil {
+		t.Fatalf("LoadFontSet(STIX): %v", err)
+	}
+	stixAdapter, err := newAdapter(stixSet, source.Limits{})
+	if err != nil {
+		t.Fatalf("newAdapter(STIX): %v", err)
+	}
+	wantBase, ok := stixSet.MapRune(font.MathFace, '\U0001D49C')
+	if !ok {
+		t.Fatal("STIX Two Math missing base U+1D49C")
+	}
+
+	glyph, err := stixAdapter.Glyph(layout.GlyphRequest{
+		Context: context.Background(),
+		Text:    "A",
+		Style:   layout.Style{Size: layout.Text},
+		Variant: ir.VariantScript,
+		Font:    ir.FontMath,
+	})
+	if err != nil {
+		t.Fatalf("Glyph(VariantScript A on STIX): %v", err)
+	}
+	if glyph.ID != uint16(wantBase.ID) || glyph.FontID != "STIXTwoMath-Regular" {
+		t.Fatalf("Glyph(VariantScript A on STIX) = (%s, %d), want (STIXTwoMath-Regular, %d)", glyph.FontID, glyph.ID, wantBase.ID)
+	}
+
+	run, err := stixAdapter.ShapeText(layout.TextRequest{
+		Context: context.Background(),
+		Text:    "A",
+		Style:   layout.Style{Size: layout.Text},
+		Variant: ir.VariantScript,
+		Font:    ir.FontMath,
+	})
+	if err != nil {
+		t.Fatalf("ShapeText(VariantScript A on STIX): %v", err)
+	}
+	if len(run.Clusters) != 1 || run.Clusters[0].Missing {
+		t.Fatalf("ShapeText(VariantScript A on STIX) clusters = %#v, want non-missing", run.Clusters)
+	}
+	if len(run.Glyphs) != 1 || run.Glyphs[0].Glyph.ID != uint16(wantBase.ID) {
+		t.Fatalf("ShapeText(VariantScript A on STIX) glyphs = %#v, want single base glyph %d", run.Glyphs, wantBase.ID)
+	}
+
+	// Missing base character with a variation selector must still fail.
+	if _, err := stixAdapter.Glyph(layout.GlyphRequest{
+		Context: context.Background(),
+		Text:    "\U0001F600\uFE0F",
+		Style:   layout.Style{Size: layout.Text},
+		Variant: ir.VariantNormal,
+		Font:    ir.FontMath,
+	}); !errors.Is(err, layout.ErrMissingGlyph) {
+		t.Fatalf("Glyph(missing base + VS) error = %v, want ErrMissingGlyph", err)
+	}
+
+	// A fallback face carrying the exact variation sequence still takes
+	// precedence over a base-only match on the primary face.
+	combinedSet, err := font.LoadFontSet(font.FontSetConfig{
+		Math:      font.FontFace{Bytes: stixData, ID: "STIXTwoMath-Regular"},
+		Fallbacks: []font.FontFace{{Bytes: newcmData, ID: "NewCMMath-Book"}},
+	})
+	if err != nil {
+		t.Fatalf("LoadFontSet(STIX+NewCM): %v", err)
+	}
+	combinedAdapter, err := newAdapter(combinedSet, source.Limits{})
+	if err != nil {
+		t.Fatalf("newAdapter(STIX+NewCM): %v", err)
+	}
+	fallbackRef, ok := font.FallbackFace(0)
+	if !ok {
+		t.Fatal("FallbackFace(0) failed")
+	}
+	wantVariant, ok := combinedSet.MapVariation(fallbackRef, '\U0001D49C', '\uFE01')
+	if !ok {
+		t.Fatal("NewCM Math missing U+1D49C+FE01")
+	}
+	glyph, err = combinedAdapter.Glyph(layout.GlyphRequest{
+		Context: context.Background(),
+		Text:    "A",
+		Style:   layout.Style{Size: layout.Text},
+		Variant: ir.VariantScript,
+		Font:    ir.FontMath,
+	})
+	if err != nil {
+		t.Fatalf("Glyph(VariantScript A with NewCM fallback): %v", err)
+	}
+	if glyph.ID != uint16(wantVariant.ID) || glyph.FontID != "NewCMMath-Book" {
+		t.Fatalf("Glyph(VariantScript A with NewCM fallback) = (%s, %d), want (NewCMMath-Book, %d)", glyph.FontID, glyph.ID, wantVariant.ID)
+	}
+}
+
 func newClusteredShapingAdapter(t testing.TB, limits source.Limits) *adapter {
 	t.Helper()
 	mathData, err := os.ReadFile("../../testdata/upstream/fonts/NewCMMath-Book.otf")

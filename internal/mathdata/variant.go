@@ -87,7 +87,7 @@ func VariantRune(r rune, v AlphaVariant) (styled rune, selector rune, ok bool) {
 
 	if mapped, found := variantException(v, r); found {
 		info := alphaVariantData[v]
-		if info.selector != 0 && isLatin(r) {
+		if info.selector != 0 && isUpperLatin(r) {
 			return mapped, info.selector, true
 		}
 		return mapped, 0, true
@@ -98,7 +98,7 @@ func VariantRune(r rune, v AlphaVariant) (styled rune, selector rune, ok bool) {
 	case info.latin != 0 && r >= 'A' && r <= 'Z':
 		return info.latin + r - 'A', info.selector, true
 	case info.latin != 0 && r >= 'a' && r <= 'z':
-		return info.latin + 26 + r - 'a', info.selector, true
+		return info.latin + 26 + r - 'a', 0, true
 	case info.digits != 0 && r >= '0' && r <= '9':
 		return info.digits + r - '0', 0, true
 	case info.greek != 0 && (isUpperGreek(r) || isLowerGreek(r)):
@@ -184,8 +184,8 @@ func greekIndex(r rune) rune {
 	return 0
 }
 
-func isLatin(r rune) bool {
-	return r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z'
+func isUpperLatin(r rune) bool {
+	return r >= 'A' && r <= 'Z'
 }
 
 func isUpperGreek(r rune) bool {
